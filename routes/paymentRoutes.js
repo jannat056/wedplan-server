@@ -1,13 +1,13 @@
 const express = require("express");
 const {
-  createCheckoutSession,
-  confirmPayment,
+  submitLocalPayment,
+  getMyPayments,
 } = require("../controllers/paymentController");
 const { protect } = require("../middleware/authMiddleware");
 
 const router = express.Router();
 
-router.post("/create-checkout-session", protect, createCheckoutSession);
-router.post("/confirm-payment", protect, confirmPayment);
+router.post("/submit", protect, submitLocalPayment);
+router.get("/my", protect, getMyPayments);
 
 module.exports = router;

@@ -1,8 +1,8 @@
 const express = require("express");
 const cors = require("cors");
-const mongoose = require("mongoose");
 require("dotenv").config();
 
+const { connectDB } = require("./config/db");
 const authRoutes = require("./routes/authRoutes");
 
 const app = express();
@@ -22,10 +22,8 @@ app.get("/", (req, res) => {
 
 app.use("/api/auth", authRoutes);
 
-mongoose
-  .connect(process.env.MONGODB_URI)
+connectDB()
   .then(() => {
-    console.log("Connected to MongoDB");
     app.listen(PORT, () => {
       console.log(`Server running on port ${PORT}`);
     });

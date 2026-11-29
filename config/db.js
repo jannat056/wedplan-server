@@ -1,3 +1,6 @@
+const dns = require("dns");
+dns.setServers(["8.8.8.8", "1.1.1.1"]);
+
 const { MongoClient } = require("mongodb");
 
 const uri = process.env.MONGODB_URI;

@@ -8,7 +8,11 @@ const ALLOWED_BOOKING_STATUSES = [
   "cancelled",
 ];
 
-//Create a new booking.
+function getRoleLower(user) {
+  return String(user?.role || "").toLowerCase();
+}
+
+// Create a new booking
 const createBooking = async (req, res) => {
   try {
     const { serviceId, eventDate, notes } = req.body;
@@ -35,6 +39,30 @@ const createBooking = async (req, res) => {
       });
     }
 
+    if (service.isActive === false || service.status === "rejected") {
+      return res.status(400).json({
+        success: false,
+        message: "This service is currently unavailable for booking",
+      });
+    }
+
+    const existingBooking = await bookingsCollection.findOne({
+      serviceId: service._id,
+      $or: [
+        { customerId: new ObjectId(req.user._id) },
+        { customerEmail: req.user.email },
+      ],
+      status: { $in: ["pending", "confirmed"] },
+    });
+
+    if (existingBooking) {
+      return res.status(409).json({
+        success: false,
+        message:
+          "You already have an active pending or confirmed booking for this service",
+      });
+    }
+
     const now = new Date();
     const newBooking = {
       serviceId: service._id,
@@ -42,7 +70,7 @@ const createBooking = async (req, res) => {
       category: service.category,
       vendorId: service.vendorId,
       vendorEmail: service.vendorEmail,
-      customerId: req.user._id,
+      customerId: new ObjectId(req.user._id),
       customerEmail: req.user.email,
       customerName: req.user.name || req.user.email,
       eventDate: (eventDate || "").trim(),
@@ -72,15 +100,16 @@ const createBooking = async (req, res) => {
   }
 };
 
-//View the booking list based on user roles (Customers: their own bookings, Vendors: bookings for their services, Admins: all bookings).
+// View bookings based on user role
 const getBookings = async (req, res) => {
   try {
     const bookingsCollection = getDB().collection("bookings");
+    const role = getRoleLower(req.user);
     let filter = {};
 
-    if (req.user.role === "Admin") {
+    if (role === "admin") {
       filter = {};
-    } else if (req.user.role === "Vendor") {
+    } else if (role === "vendor") {
       filter = { vendorEmail: req.user.email };
     } else {
       filter = { customerEmail: req.user.email };
@@ -105,7 +134,7 @@ const getBookings = async (req, res) => {
   }
 };
 
-//View the details of a specific booking.
+// View details of a specific booking
 const getBookingById = async (req, res) => {
   try {
     const { id } = req.params;
@@ -130,7 +159,7 @@ const getBookingById = async (req, res) => {
 
     const isCustomer = booking.customerEmail === req.user.email;
     const isVendor = booking.vendorEmail === req.user.email;
-    const isAdmin = req.user.role === "Admin";
+    const isAdmin = getRoleLower(req.user) === "admin";
 
     if (!isCustomer && !isVendor && !isAdmin) {
       return res.status(403).json({
@@ -152,7 +181,7 @@ const getBookingById = async (req, res) => {
   }
 };
 
-//Update the booking status (Vendor, Admin, or Customer can cancel the booking).
+// Update booking status (Vendor, Admin, or Customer cancelling pending booking)
 const updateBookingStatus = async (req, res) => {
   try {
     const { id } = req.params;
@@ -186,11 +215,13 @@ const updateBookingStatus = async (req, res) => {
     }
 
     const isVendor = booking.vendorEmail === req.user.email;
-    const isAdmin = req.user.role === "Admin";
-    const isCustomerCancelling =
-      booking.customerEmail === req.user.email && status === "cancelled";
+    const isAdmin = getRoleLower(req.user) === "admin";
+    const isCustomerCancellingOwnPending =
+      booking.customerEmail === req.user.email &&
+      status === "cancelled" &&
+      booking.status === "pending";
 
-    if (!isVendor && !isAdmin && !isCustomerCancelling) {
+    if (!isVendor && !isAdmin && !isCustomerCancellingOwnPending) {
       return res.status(403).json({
         success: false,
         message: "Forbidden: Not allowed to update this booking status",

@@ -1,4 +1,5 @@
 const jwt = require("jsonwebtoken");
+const { ObjectId } = require("mongodb");
 const User = require("../models/User");
 
 const protect = async (req, res, next) => {
@@ -28,16 +29,21 @@ const protect = async (req, res, next) => {
     }
 
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    const userId = decoded.id || decoded.userId || decoded._id || decoded.sub;
+    const rawUserId =
+      decoded.id || decoded.userId || decoded._id || decoded.sub;
 
-    if (!userId) {
+    if (!rawUserId) {
       return res.status(401).json({
         success: false,
         message: "Unauthorized: Invalid token payload",
       });
     }
 
-    const user = await User.findById(userId).select("-__v");
+    const queryId = ObjectId.isValid(rawUserId)
+      ? new ObjectId(rawUserId)
+      : rawUserId;
+
+    const user = await User.findById(queryId);
     if (!user) {
       return res.status(401).json({
         success: false,
@@ -52,12 +58,17 @@ const protect = async (req, res, next) => {
       });
     }
 
+    if (user && typeof user === "object" && "__v" in user) {
+      delete user.__v;
+    }
+
     req.user = user;
     next();
   } catch (error) {
     return res.status(401).json({
       success: false,
       message: "Unauthorized: Token verification failed",
+      error: error.message,
     });
   }
 };

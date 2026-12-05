@@ -9,7 +9,7 @@ const signToken = (user) => {
   );
 };
 
-// ক্লায়েন্ট লগইন/সিঙ্ক শেষে ডাটাবেসে ইউজার তৈরি/আপডেট ও JWT রিটার্ন
+// ক্লায়েন্ট লগইন/সিঙ্ক শেষে ডাটাবেসে ইউজার তৈরি/আপডেট ও JWT রিটার্ন
 const syncUser = async (req, res) => {
   try {
     const { name, email, image, role, businessName } = req.body;
@@ -36,7 +36,7 @@ const syncUser = async (req, res) => {
       if (businessName && user.role === "Vendor") {
         user.businessName = businessName.trim();
       }
-      await user.save();
+      user = await User.saveDoc(user);
     } else {
       // Do not allow new users to assign themselves the Admin role directly through external requests.
       const safeRole = role === "Vendor" ? "Vendor" : "Customer";

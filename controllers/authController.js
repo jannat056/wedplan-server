@@ -9,7 +9,7 @@ const signToken = (user) => {
   );
 };
 
-// ক্লায়েন্ট লগইন/সিঙ্ক শেষে ডাটাবেসে ইউজার তৈরি/আপডেট ও JWT রিটার্ন
+// Create or update a user in MongoDB after client authentication and return a signed JWT
 const syncUser = async (req, res) => {
   try {
     const { name, email, image, role, businessName } = req.body;
@@ -31,15 +31,20 @@ const syncUser = async (req, res) => {
           message: "Your account is blocked. Contact admin.",
         });
       }
-      if (name) user.name = name.trim();
-      if (image !== undefined) user.image = image;
+
+      user.name = name.trim();
+      if (image !== undefined) {
+        user.image = image;
+      }
       if (businessName && user.role === "Vendor") {
         user.businessName = businessName.trim();
       }
+
       user = await User.saveDoc(user);
     } else {
-      // Do not allow new users to assign themselves the Admin role directly through external requests.
+      // Prevent self-assignment of privileged roles such as Admin via client payloads
       const safeRole = role === "Vendor" ? "Vendor" : "Customer";
+
       user = await User.create({
         name: name.trim(),
         email: normalizedEmail,
@@ -65,6 +70,7 @@ const syncUser = async (req, res) => {
   }
 };
 
+// Return the authenticated user profile attached by the protect middleware
 const getMe = async (req, res) => {
   return res.status(200).json({
     success: true,

@@ -3,6 +3,13 @@ const User = require("../models/User");
 
 const protect = async (req, res, next) => {
   try {
+    if (!process.env.JWT_SECRET) {
+      return res.status(500).json({
+        success: false,
+        message: "Server configuration error: JWT secret missing",
+      });
+    }
+
     const authHeader = req.headers.authorization;
 
     if (!authHeader || !authHeader.startsWith("Bearer ")) {
@@ -12,10 +19,25 @@ const protect = async (req, res, next) => {
       });
     }
 
-    const token = authHeader.split(" ")[1];
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const token = authHeader.split(" ")[1]?.trim();
+    if (!token) {
+      return res.status(401).json({
+        success: false,
+        message: "Unauthorized: Token not provided",
+      });
+    }
 
-    const user = await User.findById(decoded.id).select("-__v");
+    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const userId = decoded.id || decoded.userId || decoded._id || decoded.sub;
+
+    if (!userId) {
+      return res.status(401).json({
+        success: false,
+        message: "Unauthorized: Invalid token payload",
+      });
+    }
+
+    const user = await User.findById(userId).select("-__v");
     if (!user) {
       return res.status(401).json({
         success: false,
@@ -36,19 +58,23 @@ const protect = async (req, res, next) => {
     return res.status(401).json({
       success: false,
       message: "Unauthorized: Token verification failed",
-      error: error.message,
     });
   }
 };
 
 const authorizeRoles = (...allowedRoles) => {
+  const normalizedAllowed = allowedRoles.map((r) => String(r).toLowerCase());
+
   return (req, res, next) => {
-    if (!req.user || !allowedRoles.includes(req.user.role)) {
+    const currentRole = String(req.user?.role || "").toLowerCase();
+
+    if (!req.user || !normalizedAllowed.includes(currentRole)) {
       return res.status(403).json({
         success: false,
         message: `Forbidden: Requires one of [${allowedRoles.join(", ")}] role`,
       });
     }
+
     next();
   };
 };
